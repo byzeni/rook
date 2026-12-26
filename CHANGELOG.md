@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/byzeni/rook/compare/v0.13.0...v0.13.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* finish undecidable reviews and follow repository renames ([#22](https://github.com/byzeni/rook/issues/22)) ([d69ef4c](https://github.com/byzeni/rook/commit/d69ef4c6298534559faa5601f3b60c5f425aae05))
+
 ## [0.13.0](https://github.com/ZerNico/rook/compare/v0.12.0...v0.13.0) (2026-12-23)
 
 
