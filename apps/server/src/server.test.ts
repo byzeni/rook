@@ -638,6 +638,56 @@ describe('preview reviews', () => {
     expect(state.published).toHaveLength(0)
   })
 
+  it('moves saved reviews to a renamed repository and still publishes one that was running', async () => {
+    const { client, running, state, providerId } = await ready()
+    const original = pr(5, 2).url
+    expect(original).toContain('/example/widgets/')
+    const saved = await client.post('/api/reviews', {
+      repositoryId: '101',
+      number: 5,
+      providerId,
+      headSha: sha(2),
+    })
+    await drain(running)
+    const before = (await client.get(`/api/reviews/${saved.json.id}`)).json
+    await client.patch('/api/repositories/101', { enabled: true, publish: true })
+    await Effect.runPromise(running.rook.pollOnce)
+    state.reviewImpl = async () => {
+      state.hostRepos = [
+        {
+          id: '101',
+          fullName: 'renamed/widgets',
+          installationId: 7,
+          enabled: false,
+          publish: false,
+        },
+        {
+          id: '102',
+          fullName: 'example/gadgets',
+          installationId: 7,
+          enabled: false,
+          publish: false,
+        },
+      ]
+      expect((await client.post('/api/github/sync')).status).toBe(200)
+      return result(true)
+    }
+    await drain(running)
+    const { reviews } = (await client.get('/api/snapshot')).json
+    expect(reviews).toHaveLength(2)
+    for (const review of reviews) {
+      expect(review.repo).toBe('renamed/widgets')
+      expect(review.pr.url).toBe(original.replace('/example/', '/renamed/'))
+    }
+    // Only the name moves. The review itself isn't touched.
+    expect((await client.get(`/api/reviews/${saved.json.id}`)).json).toEqual({
+      ...before,
+      repo: 'renamed/widgets',
+      pr: { ...before.pr, url: original.replace('/example/', '/renamed/') },
+    })
+    expect(state.published.map((r) => r.repo)).toEqual(['renamed/widgets'])
+  })
+
   it('records failures and cancellation', async () => {
     const state = newState()
     const { client, running, providerId } = await ready(state)
