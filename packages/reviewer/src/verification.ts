@@ -135,6 +135,12 @@ const VERDICT_LABEL: Record<Verdict['verdict'], string> = {
 }
 /** Share of the wall time kept free at the end to assemble a partial result. */
 export const VERIFY_TIME_MARGIN = 0.03
+/** Stops that belong to the claim, not to what this pass had left. Another check ends the same. */
+const REPEATS: ReadonlySet<ReviewStopCode> = new Set([
+  'context-unavailable',
+  'no-progress',
+  'turns',
+])
 type VerifyOutcome =
   | { kind: 'verdict'; verdict: Verdict; tight: boolean; stopped: ReviewStopCode | undefined }
   | { kind: 'skipped'; code: ReviewStopCode; reason: string }
@@ -323,6 +329,7 @@ export const verifyQueue = (
             ),
           }
         }
+        const allTools = leftUnder(ceiling, u).toolCalls >= CHECK.toolCalls
         const outcome = yield* Effect.result(
           verify(
             reader === e.reader ? e : { ...e, reader },
@@ -401,9 +408,16 @@ export const verifyQueue = (
               title: c.title,
               reason: `Ruled out during verification. ${sentence(v.reason)}`,
             })
-          } else if (!tight && !stopped && excerpts.complete && v.reason.trim()) {
+          } else if (
+            !tight &&
+            v.reason.trim() &&
+            (stopped
+              ? job && (REPEATS.has(stopped) || (stopped === 'tools' && allTools))
+              : job || excerpts.complete)
+          ) {
             // A normal verdict after a full opportunity to investigate is final.
-            // A limit, unusable reply, or excerpt-only check is still pending.
+            // A limit, unusable reply, or excerpt-only check is still pending. A claim from an
+            // earlier pass gets one more try: what it needs may simply not be in the repository.
             label = 'Not confirmed'
             rejected.push({ title: c.title, reason: `Not confirmed. ${sentence(v.reason)}` })
           } else {

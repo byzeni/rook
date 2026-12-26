@@ -412,6 +412,46 @@ describe('review continuations', () => {
     expect(last.cursor).toMatchObject({ completedFiles: 2, reviewedLines: 3 })
   })
 
+  it('stops asking for another pass when evidence outside the repository stays missing', async () => {
+    const outside = [
+      { name: 'readFile', arguments: { path: 'node_modules/@acme/dialogs/index.js' } },
+    ]
+    const { run } = await fixture(contracts, (req, index) => {
+      const prompt = req.messages.map(textOf).join('\n')
+      if (!prompt.includes('independent verifier')) {
+        return (prompt.includes('## Cross-part check') ? crossCheck : noIssues)(req, index)
+      }
+      return req.messages.some((m) => m.role === 'tool')
+        ? {
+            content: JSON.stringify({
+              verdict: 'insufficient',
+              reason: 'The package source could not be read.',
+              evidence: [],
+            }),
+          }
+        : { toolCalls: outside }
+    })
+    const first = await run({ pathFilters: filters, budget: { maxFiles: 1 } })
+    const second = await run({ pathFilters: filters, resume: first.cursor })
+    expect(second.result.complete).toBe(false)
+    expect(second.result.coverage?.unverified).toBe(1)
+    // No room for tools in this pass says nothing about the claim.
+    const starved = await run({
+      pathFilters: filters,
+      resume: structuredClone(second.cursor),
+      maxVerificationTurns: 0,
+    })
+    expect(starved.result.complete).toBe(false)
+    const last = await run({ pathFilters: filters, resume: structuredClone(starved.cursor) })
+    expect(last.result.complete).toBe(true)
+    expect(last.result.coverage?.unverified).toBeUndefined()
+    expect(last.result.findings).toEqual([])
+    expect(last.result.rejected).toMatchObject([
+      { reason: expect.stringMatching(/^Not confirmed\. The package source/) },
+    ])
+    expect(last.cursor.canContinue).toBe(false)
+  })
+
   it('will not let an ordinary investigator cite an earlier diff opened only for reconciliation', async () => {
     const ordinary = planned({
       final: { summary: 'Checked', walkthrough: [], candidates: [boundary] },
