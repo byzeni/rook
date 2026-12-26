@@ -12,7 +12,7 @@ Turn on automatic reviews under **Repositories**. Rook follows pull requests **o
 
 For posting, grant the App **Pull requests: Read and write**, approve the installation change and confirm the publishing mode. No workflow runner, build or initial manual review is required. Keep untrusted contributions manual. Drafts and forks can only be reviewed privately from Rook.
 
-**Settings → Review defaults** sets the mode and summary placement for repositories Rook discovers in the future. The initial defaults are **Manual only** and **PR description**. [Setup](setup.md) changes the mode to automatic private for **Read only** or automatic publishing for **Post reviews**. Check these settings before adding more repositories. A sync preserves existing choices.
+**Settings → Review defaults** sets the mode and summary placement for repositories Rook discovers in the future. The initial defaults are **Manual only** and **PR description**. [Setup](setup.md) changes the mode to automatic private for **Read only** or automatic publishing for **Post reviews**. Check these settings before adding more repositories. A sync preserves existing choices. If you rename or transfer a repository, or change your GitHub username, the next sync updates the name on saved reviews too.
 
 For an automatic default, the cutoff is the time Rook discovers the repository. It survives restarts and switches between the two automatic modes. **Manual only** clears posting. Enabling automation again sets a new cutoff. Repositories enabled before Rook started recording cutoffs keep following existing PRs until you disable and re-enable them.
 

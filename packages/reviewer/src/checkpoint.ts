@@ -53,6 +53,8 @@ export const wasReported = (
 export interface PendingClaim {
   candidate: Candidate
   offset: number
+  /** A full check already ended undecided. The next one that does settles the claim. */
+  undecided?: true
 }
 
 export interface ReviewCheckpoint {
@@ -195,7 +197,8 @@ export function startPass(
     throw new Error('Invalid review checkpoint. Start a new review instead.')
   }
   return {
-    pending: pending.map(({ candidate, offset }) => ({
+    pending: pending.map(({ candidate, offset, undecided }) => ({
+      ...(undecided === true ? { undecided } : null),
       candidate: boundCandidate(candidate),
       offset,
     })),

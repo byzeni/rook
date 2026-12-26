@@ -1380,6 +1380,21 @@ export const makeStore = Effect.gen(function* () {
                   active: true,
                 },
               })
+            // The host ID outlives a rename or transfer, so saved reviews move to the new name.
+            const link = sql`json_extract(${reviewsTable.pr}, '$.url')`
+            const renamed = yield* tx
+              .update(reviewsTable)
+              .set({
+                repo: repo.fullName,
+                pr: sql`json_set(${reviewsTable.pr}, '$.url', replace(${link}, '/' || ${reviewsTable.repo} || '/', ${`/${repo.fullName}/`}))`,
+              })
+              .where(
+                and(eq(reviewsTable.repositoryId, repo.id), ne(reviewsTable.repo, repo.fullName)),
+              )
+              .returning({ id: reviewsTable.id })
+            for (const { id } of renamed) {
+              yield* tx.insert(eventsTable).values({ reviewId: id, kind: 'review', at: now() })
+            }
           }
           yield* tx
             .update(repositoriesTable)

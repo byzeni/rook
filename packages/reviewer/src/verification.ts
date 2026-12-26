@@ -135,6 +135,12 @@ const VERDICT_LABEL: Record<Verdict['verdict'], string> = {
 }
 /** Share of the wall time kept free at the end to assemble a partial result. */
 export const VERIFY_TIME_MARGIN = 0.03
+/** Stops that belong to the claim, not to what this pass had left. Another check ends the same. */
+const REPEATS: ReadonlySet<ReviewStopCode> = new Set([
+  'context-unavailable',
+  'no-progress',
+  'turns',
+])
 type VerifyOutcome =
   | { kind: 'verdict'; verdict: Verdict; tight: boolean; stopped: ReviewStopCode | undefined }
   | { kind: 'skipped'; code: ReviewStopCode; reason: string }
@@ -156,9 +162,17 @@ export const verifyQueue = (
   const pending: Array<PendingClaim> = []
   const restored = new Map((snap.pass?.pending ?? []).map((job) => [job.candidate, job]))
   const checked: Array<Candidate> = []
-  const notVerified = (c: Candidate, reason: string, code: ReviewStopCode | undefined) => {
+  const notVerified = (
+    c: Candidate,
+    reason: string,
+    code: ReviewStopCode | undefined,
+    undecided = false,
+  ) => {
     const offset = snap.pass?.offsets.get(links.paths.indexOf(c.path)) ?? 0
-    pending.push(restored.get(c) ?? { candidate: c, offset: Math.max(0, offset) })
+    pending.push({
+      ...(restored.get(c) ?? { candidate: c, offset: Math.max(0, offset) }),
+      ...(undecided ? { undecided: true as const } : null),
+    })
     rejected.push({ title: c.title, reason: `Not verified because ${reason}` })
     if (code) {
       noteStop(run, code)
@@ -323,6 +337,7 @@ export const verifyQueue = (
             ),
           }
         }
+        const allTools = leftUnder(ceiling, u).toolCalls >= CHECK.toolCalls
         const outcome = yield* Effect.result(
           verify(
             reader === e.reader ? e : { ...e, reader },
@@ -356,6 +371,11 @@ export const verifyQueue = (
         } else {
           const { verdict: v, tight, stopped } = outcome.success
           label = VERDICT_LABEL[v.verdict]
+          // The check used its whole opportunity. Nothing this pass ran short of ended it.
+          const exhausted =
+            !tight &&
+            v.reason.trim() !== '' &&
+            (!stopped || REPEATS.has(stopped) || (stopped === 'tools' && allTools))
           const fixed = correctedOf(v)
           if (v.verdict === 'confirmed' && v.reason.trim() && fixed === 'unusable') {
             // The verifier confirmed another trigger than the claim states and did not describe
@@ -401,9 +421,10 @@ export const verifyQueue = (
               title: c.title,
               reason: `Ruled out during verification. ${sentence(v.reason)}`,
             })
-          } else if (!tight && !stopped && excerpts.complete && v.reason.trim()) {
+          } else if (exhausted && (job?.undecided || (!stopped && excerpts.complete))) {
             // A normal verdict after a full opportunity to investigate is final.
-            // A limit, unusable reply, or excerpt-only check is still pending.
+            // A limit, unusable reply, or excerpt-only check is still pending. A claim gets
+            // one more try after that: what it needs may simply not be in the repository.
             label = 'Not confirmed'
             rejected.push({ title: c.title, reason: `Not confirmed. ${sentence(v.reason)}` })
           } else {
@@ -411,6 +432,7 @@ export const verifyQueue = (
               c,
               `the available evidence was not enough to decide${v.reason.trim() ? ` (${v.reason.trim().slice(0, 300)})` : ''}`,
               tight ? 'budget-reserve' : stopped,
+              exhausted,
             )
           }
         }

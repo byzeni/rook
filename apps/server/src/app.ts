@@ -1608,8 +1608,9 @@ export const makeRook = (deps: RookDeps) => {
           !activeHost ||
           connectionKey(activeHost) !== connectionKey(config) ||
           repoNow?.installationId !== repo.installationId ||
-          repoNow?.fullName !== row.repo ||
           !latest ||
+          // Both read now: a sync renames the review with its repository.
+          repoNow?.fullName !== latest.repo ||
           !mayPublish(latest, repoNow) ||
           (yield* q(store.newerReviewExists(latest)))
         ) {
@@ -1638,7 +1639,7 @@ export const makeRook = (deps: RookDeps) => {
             activeHost &&
             connectionKey(activeHost) === connectionKey(config) &&
             repoNow?.installationId === repo.installationId &&
-            repoNow.fullName === row.repo &&
+            repoNow.fullName === latest.repo &&
             (yield* publishingRoot(latest, repoNow))
           ) {
             const plan = yield* publicationPlan(id).pipe(Effect.option)
