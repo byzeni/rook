@@ -432,9 +432,17 @@ describe('review continuations', () => {
         : { toolCalls: outside }
     })
     const first = await run({ pathFilters: filters, budget: { maxFiles: 1 } })
-    const second = await run({ pathFilters: filters, resume: first.cursor })
+    // Deferred before any real check, so the next pass is its first.
+    const deferred = await run({
+      pathFilters: filters,
+      resume: first.cursor,
+      maxVerificationTurns: 0,
+    })
+    expect(deferred.cursor.pending?.[0]?.undecided).toBeUndefined()
+    const second = await run({ pathFilters: filters, resume: structuredClone(deferred.cursor) })
     expect(second.result.complete).toBe(false)
     expect(second.result.coverage?.unverified).toBe(1)
+    expect(second.cursor.pending?.[0]?.undecided).toBe(true)
     // No room for tools in this pass says nothing about the claim.
     const starved = await run({
       pathFilters: filters,
